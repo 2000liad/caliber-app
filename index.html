@@ -507,6 +507,31 @@ textarea.inp{resize:vertical;min-height:4em;line-height:1.5}
 .qa-form{border-top:1px solid var(--line);padding:12px 14px;display:grid;gap:8px;background:var(--pane-2)}
 .qa-form textarea{width:100%;resize:vertical;min-height:4.5em;max-height:40vh;line-height:1.5}
 
+/* ── market questions (6.12.2026): conversations about the market as a whole, answered by the engine (MARKET.md) ── */
+#v-market > .vh{order:-1}
+#v-market[data-mode="thread"] #mqPane{order:2}
+.mq-form{display:grid;gap:8px;padding:14px 16px}
+.mq-form label{font-size:var(--fs-sm);font-weight:600}
+.mq-form textarea{width:100%;resize:vertical;min-height:5.5em;max-height:50vh;line-height:1.6;font-size:var(--fs-md)}
+.mq-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mq-th{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:3px 10px;padding:11px 14px;border-top:1px solid var(--line);align-items:baseline;color:inherit;text-decoration:none}
+.mq-th:first-child{border-top:0}
+.mq-th:hover{background:var(--pane-2)}
+.mq-th .mq-q{font-size:var(--fs-sm);font-weight:600;overflow-wrap:anywhere}
+.mq-th .qm{grid-column:2/-1;font-size:var(--fs-2xs);color:var(--muted);display:flex;flex-wrap:wrap;gap:3px 10px}
+.mq-th .mq-s{grid-column:2/-1;font-size:var(--fs-xs);color:var(--fg-2);overflow-wrap:anywhere}
+.mq-msg{padding:14px 16px;border-top:1px solid var(--line);display:grid;gap:10px}
+.mq-msg:first-child{border-top:0}
+.mq-ask{display:grid;gap:3px;border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+.mq-ask p{font-size:var(--fs-md);font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
+.mq-ask .qm{font-size:var(--fs-2xs);color:var(--muted);display:flex;flex-wrap:wrap;gap:3px 10px}
+.mq-ans .md{max-width:92ch}
+.mq-ideas{display:grid;gap:2px;border:1px solid var(--line);border-radius:5px;padding:8px 12px;background:var(--pane-2)}
+.mq-ideas h3{margin:0;font-size:var(--fs-sm)}
+.mq-ideas > p{font-size:var(--fs-2xs);color:var(--muted)}
+.mq-top{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;justify-content:space-between}
+.mq-top h2{font-size:var(--fs-md);font-weight:600;overflow-wrap:anywhere}
+
 /* ── GitHub connection (Pages port, 7.11): the token lives in this browser only ── */
 .ghc{display:grid;gap:10px;padding:14px 16px}
 .ghc .prose{max-width:84ch}
@@ -526,6 +551,7 @@ footer{font-size:var(--fs-xs);color:var(--muted);border-top:1px solid var(--line
     <a class="brand" href="#home"><span class="logo">קליבר</span></a>
     <nav class="tabs" aria-label="מסכים">
       <a href="#home" data-tab="home">בית</a>
+      <a href="#market" data-tab="market">שאלות שוק</a>
       <a href="#journal" data-tab="journal">יומן מסחר</a>
       <a href="#perf" data-tab="perf">ביצועים</a>
       <a href="#feed" data-tab="feed">עדכונים <span class="cnt" id="feedCnt" hidden></span></a>
@@ -566,6 +592,17 @@ footer{font-size:var(--fs-xs);color:var(--muted);border-top:1px solid var(--line
       </form>
     </section>
     <div class="dyn" id="home-dyn"><p class="empty">טוען את היומן מהריפו…</p></div>
+  </section>
+  <section class="view" id="v-market" aria-label="שאלות שוק" hidden>
+    <div class="vh"><h1>שאלות שוק</h1><p>שאלות פתוחות על השוק כולו: מאקרו, ענפים, נושאים, אירועים. קליבר חוקר לעומק ועונה בשיחה, ואפשר להמשיך עם שאלות המשך.</p></div>
+    <section class="pane" id="mqPane">
+      <form class="mq-form" id="mqForm" autocomplete="off" novalidate>
+        <label for="mqInput" id="mqLabel">שאלה חדשה על השוק</label>
+        <textarea class="inp" id="mqInput" rows="4" maxlength="3000" dir="auto" placeholder="למשל: מה המשמעות של עקום התשואות היום לשישה החודשים הבאים, ואיזה ענפים מרוויחים מזה?" disabled></textarea>
+        <div class="mq-row"><button type="submit" class="btn primary" id="mqBtn" disabled>שלח לקליבר</button><span class="askmsg" id="mqMsg" aria-live="polite"></span></div>
+      </form>
+    </section>
+    <div class="dyn" id="market-dyn"><p class="empty">טוען את השיחות מהריפו…</p></div>
   </section>
   <section class="view" id="v-call" aria-label="קריאה" hidden></section>
   <section class="view" id="v-journal" aria-label="יומן מסחר" hidden>
@@ -999,7 +1036,7 @@ function feedItem(e, opts = {}){
   const [lbl, tn] = FEED[e.kind] || [e.label || e.kind, e.tone || "move"];
   const tone = TONE[e.tone || tn] || "warn";
   const un = unread(e);
-  const href = e.call_id ? `call-${e.call_id}` : "";
+  const href = e.call_id ? `call-${e.call_id}` : e.thread && ID_OK.test(e.thread) ? `market-${e.thread}` : "";
   return `<div class="ev tn-${tone}${un ? "" : " read"}"${href ? ` data-href="${esc(href)}"` : ""} data-ev="${esc(e._id)}">
     <span class="rail" aria-hidden="true"></span>
     <div>
@@ -1090,13 +1127,15 @@ function queuePane(){
   if (!items.length) return pane("בקשות", `<p class="empty" style="padding:12px 14px">עוד לא נשלחה בקשה. הקלד טיקר בתיבה למעלה.</p>`, "", "flush");
   const body = items.map(q => {
     const [lbl, tone, g] = QS[q.status] || [q.status, "muted", "·"];
-    const what = q.kind === "ticker" ? `<span class="tk">${esc(q.ticker || q.text)}</span>` : q.kind === "scan" ? `סריקה: ${esc(q.text)}` : esc(q.text);
-    const eta = q.kind === "scan" ? SCAN_ETA : ETA;
+    const what = q.kind === "ticker" ? `<span class="tk">${esc(q.ticker || q.text)}</span>` : q.kind === "scan" ? `סריקה: ${esc(q.text)}`
+      : q.kind === "market" ? `<a href="#market-${esc(mqThreadOf(q))}">${esc(clip(q.text, 140))}</a>` : esc(q.text);
+    const eta = q.kind === "scan" ? SCAN_ETA : q.kind === "market" ? MQ_ETA : ETA;
     let x = "";
     if (q.status === "done"){
       if (q.summary) x += esc(q.summary);
       if (q.call_id) x += ` <a href="#call-${esc(q.call_id)}">לקריאה ←</a>`;
       if (q.scan && q === latestScan()) x += ` הכיוונים למעלה, בראש העמוד.`;
+      else if (q.kind === "market") x += ` <a href="#market-${esc(mqThreadOf(q))}">לשיחה ←</a>`;
       else if (q.result_md) x += `<details class="pm"><summary>התשובה</summary><div class="md">${md(q.result_md)}</div></details>`;
     } else if (q.status === "failed" && q.error) x = `<span class="t-bad">${esc(q.error)}</span>`;
     else if (q.status === "running") x = `המנוע התחיל לעבוד על זה ${esc(ago(q.started_at || q.created_at))}. ${eta}.`;
@@ -1105,7 +1144,7 @@ function queuePane(){
     return `<div class="qi"><span class="t-${tone}" aria-hidden="true">${g}</span>
       <span class="qt">${what}</span>
       ${q.status === "pending" && q.issue ? `<button type="button" class="btn sm" data-act="cancel" data-q="${esc(q._id)}">בטל</button>` : `<span></span>`}
-      <span class="qm"><span class="t-${tone}">${lbl}</span>${when ? `<span>${esc(when)}</span>` : ""}${q.kind === "request" ? "<span>בקשה חופשית</span>" : q.kind === "scan" ? "<span>סריקת שוק</span>" : q.kind === "question" ? `<span>שאלה על ${esc(q.ticker || "קריאה")}</span>` : ""}${q.issue ? ext(q.url, "#" + q.issue) : ""}</span>
+      <span class="qm"><span class="t-${tone}">${lbl}</span>${when ? `<span>${esc(when)}</span>` : ""}${q.kind === "request" ? "<span>בקשה חופשית</span>" : q.kind === "scan" ? "<span>סריקת שוק</span>" : q.kind === "market" ? "<span>שאלת שוק</span>" : q.kind === "question" ? `<span>שאלה על ${esc(q.ticker || "קריאה")}</span>` : ""}${q.issue ? ext(q.url, "#" + q.issue) : ""}</span>
       ${x ? `<div class="qx">${x}</div>` : ""}</div>`;
   }).join("");
   return pane("בקשות", body, pend ? `${pend} ממתינות` : "", "flush");
@@ -1115,7 +1154,8 @@ function askMsg(text, tone = ""){ const el = $("askMsg"); el.textContent = text;
 function askReady(){
   const ok = S.dbState === "ok" && S.canWrite !== false;
   $("askInput").disabled = !ok; $("askBtn").disabled = !ok || askBusy; $("scanBtn").disabled = !ok || askBusy;
-  ["jAdd", "pfInput", "pfBtn"].forEach(id => { $(id).disabled = !ok; });
+  ["jAdd", "pfInput", "pfBtn", "mqInput"].forEach(id => { $(id).disabled = !ok; });
+  $("mqBtn").disabled = !ok || MQ.busy;
   if (S.dbState === "none") askMsg("אין חיבור לריפו, אז אי אפשר לשלוח. התחבר למעלה.", "bad");
   else if (S.canWrite === false) askMsg("לטוקן הזה אין הרשאת כתיבה לריפו (Contents ו-Issues).", "warn");
 }
@@ -2139,8 +2179,127 @@ async function askDeep(e){
   } finally { QA.busy = false; drawQA(); }
 }
 
+/* ── market questions (6.12.2026). A conversation is a thread: every question in it is a request issue
+   (kind "market") carrying the same `thread`, the id the page made for the first question. The engine reads
+   the earlier questions and answers of the thread (appdata.py thread, MARKET.md) and answers the new one in
+   depth. Its practical ideas come back as `ideas` on the queue entry: suggestions only, not calls. Sending
+   one on makes an ordinary ticker request, which is a call. ── */
+const MQ = {thread: null, busy: false};
+const MQ_ETA = "תשובה עמוקה לוקחת בדרך כלל 20–50 דקות";
+const MQ_DIR = {long: ["לעלייה", "t-ok"], short: ["לירידה", "t-bad"], avoid: ["להתרחק", "t-warn"]};
+const clip = (t, n) => { t = String(t || ""); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
+const mqThreadOf = q => q.thread || q._id;
+const mqId = (d = new Date()) => { const p = n => String(n).padStart(2, "0"); return `m-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${Math.random().toString(36).slice(2, 6)}`; };
+function mqMsg(t, tone = ""){ const el = $("mqMsg"); el.textContent = t; if (tone) el.dataset.tone = tone; else delete el.dataset.tone; }
+/* thread -> its questions, oldest first; threads newest activity first */
+function mqThreads(){
+  const by = new Map();
+  for (const q of S.queue || []){
+    if (q.kind !== "market" || q.status === "cancelled") continue;
+    const t = mqThreadOf(q);
+    if (!by.has(t)) by.set(t, []);
+    by.get(t).push(q);
+  }
+  const last = qs => Math.max(...qs.map(q => Date.parse(q.finished_at || q.created_at) || 0));
+  return [...by.entries()].map(([id, qs]) => ({id, qs: qs.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))}))
+    .sort((a, b) => last(b.qs) - last(a.qs));
+}
+function mqSetThread(t){
+  if (t === MQ.thread) return;
+  MQ.thread = t; $("mqInput").value = ""; mqMsg("");
+}
+function mqStatus(q){
+  const [lbl, tone] = QS[q.status] || [q.status || "", "muted"];
+  if (q.status === "running") return `<p class="note"><span class="t-${tone}">${esc(lbl)}</span> · קליבר חוקר את זה מ-${esc(ago(q.started_at || q.created_at))}. ${MQ_ETA}, ותגיע התראה לנייד.</p>`;
+  if (q.status === "pending") return `<p class="note"><span class="t-${tone}">${esc(lbl)}</span> · ממתין שהמנוע יתעורר. ${MQ_ETA}. ${q.issue ? `<button type="button" class="btn sm" data-act="cancel" data-q="${esc(q._id)}">בטל</button>` : ""}</p>`;
+  if (q.status === "failed") return `<p class="note t-bad">${esc(q.error || "המנוע לא הצליח לענות. אפשר לשלוח שוב.")}</p>`;
+  return "";
+}
+function mqIdea(x){
+  const t = String(x.ticker || "").toUpperCase();
+  if (!/^[A-Z]{1,5}([.\-][A-Z]{1,2})?$/.test(t)) return "";
+  const open = (S.calls || []).find(c => c.bucket === "open" && c.ticker === t);
+  const busy = (S.queue || []).some(q => q.ticker === t && q.kind === "ticker" && (q.status === "pending" || q.status === "running"));
+  const act = open ? `<a class="more" href="#call-${esc(open.id)}">קריאה פתוחה ←</a>`
+    : busy ? `<span class="chip t-info">בתור לדוח</span>`
+    : `<button type="button" class="btn sm" data-act="mqreq" data-t="${esc(t)}"${S.dbState === "ok" && S.canWrite !== false ? "" : " disabled"}>שלח לקריאה רגילה</button>`;
+  const [dl, dt] = MQ_DIR[x.direction] || [x.direction || "", "t-muted"];
+  const meta = [dl ? `<span class="chip ${dt}">${esc(dl)}</span>` : "",
+    `<span>${x.type === "etf" ? "קרן סל" : "מניה"}</span>`,
+    x.horizon ? `<span>${esc(x.horizon)}</span>` : "",
+    x.label_he ? `<span class="chip ${SCAN_TONE[x.label] || "t-muted"}">${esc(x.label_he)}</span>` : ""].join("");
+  return `<div class="sc-t"><span class="tk">${esc(t)}</span><span class="sc-n">${esc(x.name || "")}</span>${act}
+    <span class="sc-m">${meta}</span>
+    ${x.why ? `<span class="sc-w">${esc(x.why)}${x.source ? " · " + ext(x.source, "מקור") : ""}</span>` : ""}</div>`;
+}
+function mqItem(q){
+  const ideas = (q.ideas || []).map(mqIdea).filter(Boolean);
+  const meta = [`נשאל ${esc(stamp(q.created_at))}`, q.status === "done" && q.finished_at ? `נענה ${esc(stamp(q.finished_at))}` : "", q.issue ? ext(q.url, "#" + q.issue) : ""].filter(Boolean).map(x => `<span>${x}</span>`).join("");
+  let a = mqStatus(q);
+  if (q.status === "done") a = q.result_md ? `<div class="md">${md(q.result_md)}</div>` : `<p class="note">${esc(q.summary || "התשובה ריקה.")}</p>`;
+  if (ideas.length) a += `<div class="mq-ideas"><h3>השלכות מעשיות</h3><p>הצעות בלבד: הן לא נרשמות ולא נמדדות. "שלח לקריאה רגילה" פותח דוח מלא, וזו כבר קריאה ביומן.</p>${ideas.join("")}</div>`;
+  return `<article class="mq-msg"><div class="mq-ask"><p>${esc(q.text)}</p><span class="qm">${meta}</span></div><div class="mq-ans">${a}</div></article>`;
+}
+function vMarket(){
+  const v = $("v-market"), threads = mqThreads();
+  const th = MQ.thread ? threads.find(t => t.id === MQ.thread) : null;
+  v.dataset.mode = MQ.thread ? "thread" : "list";
+  $("mqLabel").textContent = MQ.thread ? "שאלת המשך בשיחה הזו" : "שאלה חדשה על השוק";
+  $("mqInput").placeholder = MQ.thread ? "למשל: ומה זה אומר על הבנקים האזוריים?" : "למשל: מה המשמעות של עקום התשואות היום לשישה החודשים הבאים, ואיזה ענפים מרוויחים מזה?";
+  $("mqBtn").textContent = MQ.thread ? "שלח שאלת המשך" : "שלח לקליבר";
+  if (MQ.thread){
+    const top = `<div class="mq-top"><a class="more" href="#market">→ כל השיחות</a><a class="more" href="#market">שיחה חדשה</a></div>`;
+    if (!th) return top + pane("שיחה", `<p class="empty" style="padding:12px 14px">${S.queue && S.queue.length ? "השיחה לא נמצאה. אולי היא בוטלה." : "טוען…"}</p>`, "", "flush");
+    return top + pane(esc(clip(th.qs[0].text, 90)), th.qs.map(mqItem).join(""), `${th.qs.length} ${th.qs.length === 1 ? "שאלה" : "שאלות"}`, "flush");
+  }
+  if (!threads.length) return pane("השיחות", `<p class="empty" style="padding:12px 14px">עוד אין שיחות. כתוב שאלה למעלה. קליבר ייקח את הזמן שצריך: מחקר ברשת, נתונים ממקורות ראשוניים, אנלוגיות היסטוריות ותרחישים, ובסוף השלכות מעשיות שתוכל לשלוח לדוח מלא.</p>`, "", "flush");
+  const rows = threads.map(t => {
+    const first = t.qs[0], last = t.qs[t.qs.length - 1];
+    const [lbl, tone, g] = QS[last.status] || [last.status, "muted", "·"];
+    const when = last.finished_at && (last.status === "done" || last.status === "failed") ? `עודכן ${ago(last.finished_at)}` : `נשלח ${ago(last.created_at)}`;
+    const sum = last.status === "done" ? (last.summary || "") : last.status === "failed" ? (last.error || "") : "";
+    return `<a class="mq-th" href="#market-${esc(t.id)}"><span class="t-${tone}" aria-hidden="true">${g}</span>
+      <span class="mq-q">${esc(clip(first.text, 160))}</span><span class="more">לשיחה ←</span>
+      <span class="qm"><span class="t-${tone}">${esc(lbl)}</span><span>${esc(when)}</span><span>${t.qs.length} ${t.qs.length === 1 ? "שאלה" : "שאלות"}</span></span>
+      ${sum ? `<span class="mq-s">${esc(clip(sum, 220))}</span>` : ""}</a>`;
+  }).join("");
+  const live = threads.filter(t => t.qs.some(q => q.status === "pending" || q.status === "running")).length;
+  return pane("השיחות", rows, live ? `${live} בעבודה` : `${threads.length} שיחות`, "flush");
+}
+async function submitMQ(e){
+  if (e && e.preventDefault) e.preventDefault();
+  if (MQ.busy) return;
+  const text = $("mqInput").value.trim();
+  if (!text){ mqMsg("כתוב שאלה.", "warn"); return; }
+  if (!S.db){ mqMsg("אין חיבור לריפו.", "bad"); return; }
+  if ((S.queue || []).some(q => q.kind === "market" && q.text === text && (q.status === "pending" || q.status === "running"))){ mqMsg("השאלה הזו כבר בתור.", "warn"); return; }
+  const thread = MQ.thread || mqId();
+  MQ.busy = true; askReady();
+  try {
+    await S.db.collection("queue").doc("new").set({kind: "market", text, ticker: null, call_id: null, thread, status: "pending", created_at: isoLocal(), attempts: 0});
+    $("mqInput").value = "";
+    if (!MQ.thread) go("market-" + thread);
+    mqMsg(`נשלח. קליבר מתעורר על השאלה. ${MQ_ETA}, ותגיע התראה לנייד.`, "ok");
+  } catch (err) {
+    const code = err && err.code;
+    if (code === "forbidden"){ S.canWrite = false; }
+    mqMsg(code === "forbidden" ? "השליחה נדחתה: לטוקן אין הרשאת Issues לכתיבה." : `השליחה נכשלה (${code || "שגיאה"}). נסה שוב בעוד רגע.`, "bad");
+  } finally { MQ.busy = false; askReady(); render(); }
+}
+async function mqRequest(t, btn){
+  if (!S.db) return;
+  if ((S.queue || []).some(q => (q.status === "pending" || q.status === "running") && q.ticker === t)){ toast(`${t} כבר בתור.`); return; }
+  try {
+    await S.db.collection("queue").doc("new").set({kind: "ticker", text: t, ticker: t, status: "pending", created_at: isoLocal(), attempts: 0});
+    toast(`נשלח: ${t}, לדוח מלא. ${ETA}, ותגיע התראה לנייד.`);
+  } catch (err) {
+    toast(`השליחה נכשלה (${(err && err.code) || "שגיאה"}).`);
+    if (btn) btn.disabled = false;
+  }
+}
+
 /* ── render ── */
-const VIEWS = {home: vHome, call: vCall, journal: vJournal, perf: vPerf, feed: vFeed, settings: vSettings};
+const VIEWS = {home: vHome, market: vMarket, call: vCall, journal: vJournal, perf: vPerf, feed: vFeed, settings: vSettings};
 let pending = 0;
 function render(){ if (pending) return; pending = setTimeout(() => { pending = 0; draw(); }, 16); }
 function draw(){
@@ -2171,16 +2330,18 @@ function draw(){
   drawQA();
 }
 
-/* ── routing: bare #tokens only (#home, #perf, #feed, #settings, #call-<id>) ── */
+/* ── routing: bare #tokens only (#home, #market, #market-<thread>, #perf, #feed, #settings, #call-<id>) ── */
 const ID_OK = /^[A-Za-z0-9_\-.~:@+]{1,200}$/;
 function parse(h){
   h = String(h || "").replace(/^#/, "");
   try { h = decodeURIComponent(h); } catch (e) {}
   if (h.startsWith("call-") && ID_OK.test(h.slice(5))) return {route: "call", id: h.slice(5)};
+  if (h.startsWith("market-") && ID_OK.test(h.slice(7))) return {route: "market", thread: h.slice(7)};
   return {route: VIEWS[h] && h !== "call" ? h : "home"};
 }
 function apply(r){
-  const moved = r.route !== S.route || r.id !== S.callId;
+  const moved = r.route !== S.route || r.id !== S.callId || (r.route === "market" && (r.thread || null) !== MQ.thread);
+  if (r.route === "market") mqSetThread(r.thread || null);
   if (QA.open && (r.route !== "call" || r.id !== QA.callId)) closeQA();
   S.route = r.route;
   if (r.route === "call") setCall(r.id);
@@ -2214,6 +2375,7 @@ document.addEventListener("click", e => {
     else if (b.dataset.act === "markall"){ markAll(); draw(); }
     else if (b.dataset.act === "cancel"){ b.disabled = true; cancelAsk(b.dataset.q); }
     else if (b.dataset.act === "scanreq"){ b.disabled = true; requestFromScan(b.dataset.t, b); }
+    else if (b.dataset.act === "mqreq"){ b.disabled = true; mqRequest(b.dataset.t, b); }
     return;
   }
   const jb = e.target.closest("[data-jact],[data-jsort],[data-jstat],[data-jmonth],[data-jsector]");
@@ -2239,6 +2401,8 @@ document.addEventListener("click", e => {
 /* ── data: subscribe once per document or collection ── */
 $("askForm").addEventListener("submit", submitAsk);
 $("scanBtn").addEventListener("click", submitScan);
+$("mqForm").addEventListener("submit", submitMQ);
+$("mqInput").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submitMQ(e); });
 $("tmForm").addEventListener("submit", submitTM);
 $("tm").addEventListener("click", e => {
   if (e.target === $("tm")) return closeTM();
@@ -2343,7 +2507,7 @@ const GHDB = (() => {
   const meta = body => { const m = /```json\s*([\s\S]*?)```/.exec(body || ""); try { const j = m && JSON.parse(m[1]); return j && typeof j === "object" ? j : {}; } catch (e) { return {}; } };
   function issueDoc(i){
     const m = meta(i.body), L = new Set((i.labels || []).map(l => typeof l === "string" ? l : l.name));
-    return {kind: m.kind || "request", text: m.text || i.title, ticker: m.ticker || null, call_id: m.call_id || null,
+    return {kind: m.kind || "request", text: m.text || i.title, ticker: m.ticker || null, call_id: m.call_id || null, thread: m.thread || null,
       created_at: m.created_at || i.created_at, issue: i.number, url: i.html_url,
       status: i.state === "open" ? (L.has("running") ? "running" : "pending")
         : L.has("failed") ? "failed" : i.state_reason === "not_planned" ? "cancelled" : "done",
@@ -2423,9 +2587,9 @@ const GHDB = (() => {
   }
   async function writeQueue(id, op, v){
     if (op === "set"){
-      const m = {kind: v.kind, text: v.text, ticker: v.ticker || null, call_id: v.call_id || null, created_at: v.created_at};
+      const m = {kind: v.kind, text: v.text, ticker: v.ticker || null, call_id: v.call_id || null, created_at: v.created_at, ...(v.thread ? {thread: v.thread} : {})};
       const title = v.kind === "ticker" ? v.ticker : v.kind === "question" ? `שאלה על ${v.ticker || "קריאה"}: ${v.text.slice(0, 70)}`
-        : v.kind === "scan" ? `סריקה: ${v.text.slice(0, 80)}` : v.text.slice(0, 90);
+        : v.kind === "scan" ? `סריקה: ${v.text.slice(0, 80)}` : v.kind === "market" ? `שאלת שוק: ${v.text.slice(0, 80)}` : v.text.slice(0, 90);
       const body = `${v.text}\n\n<!-- caliber-request: the engine reads the block below -->\n\`\`\`json\n${JSON.stringify(m, null, 1)}\n\`\`\`\n`;
       const {data} = await gh(`${REPO}/issues`, {method: "POST", body: {title, body, labels: ["caliber-request"]}});
       issues = [data].concat(issues.filter(i => i.number !== data.number)); issuesV++;
