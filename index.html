@@ -395,6 +395,18 @@ details.pm{min-width:0}
 .sl-bar{grid-area:bar;height:8px;border-radius:4px;background:var(--sunk);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
 .sl-bar span{display:block;height:100%;background:var(--ok)}
 .sl-s{grid-area:s;font-size:var(--fs-2xs);color:var(--muted)}
+.shxs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:10px}
+@media (max-width:760px){.shxs{grid-template-columns:minmax(0,1fr)}}
+.shx{border:1px solid var(--line);border-radius:var(--r);background:var(--sunk);padding:12px 14px;display:grid;gap:8px;min-width:0}
+.shx-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:var(--fs-sm)}
+.shx-h span{font-size:var(--fs-2xs);white-space:nowrap}
+.shx .sl-bar span{background:var(--accent)}
+.shx-r{font-size:var(--fs-xs);color:var(--fg-2)}
+.secsc{display:grid;grid-template-columns:3.2em minmax(40px,1fr);gap:8px;align-items:center}
+.secsc .sl-bar{grid-area:auto}
+.sect td,.sect th{white-space:nowrap}
+.gtb td:first-child{white-space:normal;min-width:7em}
+.gtb td,.gtb th{padding-inline:8px}
 .octiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 6px}
 @media (max-width:860px){.octiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .oct{display:grid;gap:4px;padding:12px 14px;background:var(--pane);border:1px solid var(--line);border-top:3px solid currentColor;border-radius:var(--r)}
@@ -1439,6 +1451,134 @@ function postmortemPane(o, c){
   return pane("תחקיר", b);
 }
 
+/* ── performance dashboard (16.12.2026): accuracy over time against a never-buy baseline, by sector,
+   what each gate saved and cost, and the shadow experiments' road to a decision. Every score is
+   Liad's metric: a stand-aside call whose target was hit is a miss (outcomeOf above). ── */
+const SECTOR = {IGV:"תוכנה", XBI:"ביוטק", ITA:"ביטחון ותעופה", SMH:"שבבים", XLF:"פיננסים", WGMI:"כריית ביטקוין",
+  XLI:"תעשייה", XLK:"טכנולוגיה", XLP:"צריכה בסיסית", XLV:"בריאות", XLE:"אנרגיה", XLY:"צריכה מחזורית", UFO:"חלל",
+  URA:"אורניום", REMX:"מתכות נדירות", XLB:"חומרי גלם", XLC:"תקשורת", JETS:"חברות תעופה", IHI:"מכשור רפואי",
+  IHF:"ספקי בריאות", IBIT:"ביטקוין", XLU:"תשתיות", XLRE:"נדל״ן", KRE:"בנקים אזוריים"};
+const GATE_NAME = {1:"יעד בר-השגה", 2:"סטופ מחוץ לרעש", 3:"יחס סיכוי/סיכון", 4:"תוחלת", 5:"base rate", 6:"ביטחון מעל ה-base rate",
+  7:"יציבות הבסיס", 8:"מרווח עמידות", 9:"מרווח במשטר העדכני", 10:"פיגור הענף"};
+const DECIDE_AT = 20;
+const isRight = c => { const k = outcomeOf(c); return k === "win" || k === "avoided"; };
+const hitT = c => c.verdict === "hit";
+const failedAtCall = c => ((c.gate_at_call && !c.gate_at_call.error ? c.gate_at_call : c.gate) || {}).failed || [];
+const gateNo = f => { const m = /^(\d+)\./.exec(String(f)); return m ? +m[1] : null; };
+
+function accuracyPane(closed){
+  const rows = closed.filter(c => outcomeOf(c) && closeDay(c)).sort((a, b) => String(closeDay(a)).localeCompare(String(closeDay(b))));
+  if (rows.length < 5) return pane("דיוק לאורך זמן", `<p class="empty">צריך לפחות 5 קריאות סגורות.</p>`);
+  let r = 0, b = 0; const pts = rows.map((c, i) => { r += isRight(c); b += !hitT(c); return {d: closeDay(c), cal: r / (i + 1) * 100, base: b / (i + 1) * 100, n: i + 1}; });
+  const last = pts[pts.length - 1], buys = rows.filter(entered), bHit = buys.filter(hitT).length;
+  const W = 420, H = 230, M = {t:12, r:12, b:30, l:38};
+  /* the first calls swing the cumulative score from 0 to 100, so the line starts at the 10th */
+  const sh = pts.slice(Math.min(9, pts.length - 2)), T = d => Date.parse(d + "T00:00:00Z");
+  const t0 = T(sh[0].d), t1 = Math.max(T(sh[sh.length - 1].d), t0 + 864e5);
+  const lo = Math.max(0, Math.floor(Math.min(...sh.flatMap(p => [p.cal, p.base])) / 10) * 10 - 10);
+  const hi = Math.min(100, Math.ceil(Math.max(...sh.flatMap(p => [p.cal, p.base])) / 10) * 10 + 10);
+  const X = d => M.l + (T(d) - t0) / (t1 - t0) * (W - M.l - M.r), Y = v => H - M.b - (v - lo) / (hi - lo) * (H - M.t - M.b);
+  const line = k => sh.map((p, i) => `${i ? "L" : "M"}${X(p.d).toFixed(1)} ${Y(p[k]).toFixed(1)}`).join(" ");
+  const ticks = []; for (let t = lo; t <= hi; t += 10) ticks.push(t);
+  const mo = []; for (let d = new Date(t0); d.getTime() <= t1; d.setUTCMonth(d.getUTCMonth() + 1, 1)){
+    const m = d.toISOString().slice(0, 7), dd = m + "-01"; if (T(dd) >= t0) mo.push([dd, m]); }
+  const svg = `<svg class="scatter" viewBox="0 0 ${W} ${H}" role="img" aria-label="ציון מצטבר של קליבר מול ציון של אף פעם לא לקנות">
+    ${ticks.map(t => `<line x1="${M.l}" x2="${W - M.r}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="var(--line)"/><text x="${M.l - 6}" y="${(Y(t) + 4).toFixed(1)}" text-anchor="end">${t}%</text>`).join("")}
+    ${mo.map(([i, m]) => `<line x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${M.t}" y2="${H - M.b + 4}" stroke="var(--line)" stroke-dasharray="2 3"/><text x="${X(i).toFixed(1)}" y="${H - M.b + 17}" text-anchor="middle">${m.slice(5)}.${m.slice(2, 4)}</text>`).join("")}
+    <path d="${line("base")}" fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="5 4"/>
+    <path d="${line("cal")}" fill="none" stroke="var(--accent)" stroke-width="2.2"/>
+    <circle cx="${X(last.d).toFixed(1)}" cy="${Y(last.cal).toFixed(1)}" r="3.5" fill="var(--accent)"/>
+  </svg>`;
+  const edge = last.cal - last.base;
+  const body = `<div class="strip c8">${cell("קליבר", N(pctTxt(last.cal)), `צדק ב-${Math.round(last.cal * last.n / 100)} מתוך ${last.n}`)}
+      ${cell("אף פעם לא לקנות", N(pctTxt(last.base)), "אילו עמד בצד בכל קריאה")}
+      ${cell("היתרון", `<span class="t-${edge > 0 ? "ok" : edge < 0 ? "bad" : "muted"}">${N((edge > 0 ? "+" : "") + edge.toFixed(1))}</span>`, "נקודות אחוז")}
+      ${cell("קניות שפגעו", N(bHit + "/" + buys.length), buys.length ? pctTxt(bHit / buys.length * 100) : "")}</div>
+    ${svg}
+    <div class="legend"><span><span class="sw" style="color:var(--accent)"></span>קליבר, מצטבר</span><span><span class="sw" style="color:var(--muted);border-top-style:dashed"></span>אף פעם לא לקנות</span></div>
+    <p class="note">ההבדל בין הקווים נוצר רק בקניות: קנייה שפגעה מוסיפה לקליבר, וקנייה שלא פגעה מורידה ממנו. לכן קליבר מנצח את "אף פעם לא לקנות" רק כשיותר ממחצית הקניות שלו מגיעות ליעד. הקו מתחיל בקריאה העשירית.</p>`;
+  return pane("דיוק לאורך זמן", body, "לפי יום הסגירה");
+}
+
+function sectorPane(closed){
+  const by = {};
+  for (const c of closed){ if (!outcomeOf(c)) continue; const k = c.sector_etf || "?"; (by[k] = by[k] || {n:0, right:0, hit:0, buy:0})
+    .n++; by[k].right += isRight(c); by[k].hit += hitT(c); by[k].buy += entered(c); }
+  /* sectors with under 3 closed calls are noise on their own: they share one row */
+  const rest = {n:0, right:0, hit:0, buy:0, names:[]};
+  for (const k of Object.keys(by)) if (by[k].n < 3){ for (const f of ["n", "right", "hit", "buy"]) rest[f] += by[k][f]; rest.names.push(k); delete by[k]; }
+  const keys = Object.keys(by).sort((a, b) => by[b].n - by[a].n || a.localeCompare(b));
+  if (rest.n){ by["*"] = rest; keys.push("*"); }
+  if (!keys.length) return pane("לפי סקטור", `<p class="empty">אין עדיין קריאות סגורות.</p>`);
+  const tr = k => { const v = by[k], sc = v.right / v.n * 100;
+    const name = k === "*" ? `אחרים <span class="t-muted">(${v.names.length})</span>` : `${esc(SECTOR[k] || (k === "?" ? "לא ידוע" : k))} <span class="t-muted mono">${k === "?" ? "" : esc(k)}</span>`;
+    return `<tr${k === "*" ? ` title="${esc(v.names.map(x => SECTOR[x] || x).join(", "))}"` : ""}><td>${name}</td><td class="num">${N(v.n)}</td>
+      <td><div class="secsc"><span class="num">${N(pctTxt(sc))}</span><div class="sl-bar"><span style="width:${sc}%"></span></div></div></td></tr>`; };
+  const body = `<div class="tbl"><table class="sect"><thead><tr><th>סקטור</th><th>קריאות</th><th>קליבר צדק</th></tr></thead><tbody>${keys.map(tr).join("")}</tbody></table></div>
+    <p class="note" style="padding:10px 14px">הסקטור הוא קרן הענף ששער 10 משווה אליה. סקטורים עם פחות מ-3 קריאות סגורות מאוחדים בשורה "אחרים". גם עם 3 עד 5 קריאות האחוז הוא בעיקר רעש.</p>`;
+  return pane("לפי סקטור", body, `${keys.length} סקטורים`, "flush");
+}
+
+function gatePane(closed){
+  const by = {};
+  for (const c of closed){
+    if (!outcomeOf(c) || entered(c)) continue;
+    const gs = [...new Set(failedAtCall(c).map(gateNo).filter(isNum))];
+    for (const g of gs){ const v = by[g] = by[g] || {n:0, saved:0, cost:0, alone:0, aloneCost:0};
+      v.n++; if (hitT(c)) v.cost++; else v.saved++; if (gs.length === 1){ v.alone++; v.aloneCost += hitT(c); } }
+  }
+  const keys = Object.keys(by).map(Number).sort((a, b) => a - b);
+  if (!keys.length) return pane("מה כל שער חסך ועלה", `<p class="empty">אין עדיין קריאות סגורות שנפסלו בשערים.</p>`);
+  const tr = g => { const v = by[g], net = v.saved - v.cost;
+    return `<tr><td><b class="num">${g}</b> ${esc(GATE_NAME[g] || "")}</td><td class="num t-ok">${N(v.saved)}</td><td class="num t-warn">${N(v.cost)}</td>
+      <td class="num t-${net > 0 ? "ok" : net < 0 ? "bad" : "muted"}">${N((net > 0 ? "+" : "") + net)}</td><td class="num">${v.alone ? N(`${v.alone - v.aloneCost}/${v.aloneCost}`) : `<span class="t-muted">–</span>`}</td></tr>`; };
+  const body = `<div class="tbl"><table class="gtb"><thead><tr><th>שער</th><th>חסך</th><th>עלה</th><th>נטו</th><th>רק הוא</th></tr></thead><tbody>${keys.map(tr).join("")}</tbody></table></div>
+    <p class="note" style="padding:10px 14px">רק קריאות סגורות שבהן קליבר עמד בצד. <b>חסך</b>: השער נכשל והמחיר לא הגיע ליעד. <b>עלה</b>: השער נכשל והמחיר הגיע ליעד, כלומר פספוס. רוב הקריאות נפסלו ביותר משער אחד, ולכן העמודה "רק הוא" מציגה חסך/עלה רק בקריאות שבהן זה היה השער היחיד שנכשל. השערים לפי מה שנקפא ביום הקריאה.</p>`;
+  return pane("מה כל שער חסך ועלה", body, "לפי ציון קליבר", "flush");
+}
+
+/* Each experiment: which calls it covers, which of them it would have decided differently, and
+   whether the shadow decision would have been right. Decision after DECIDE_AT closed differing calls. */
+function shadowExperiments(calls){
+  const viaVerdict = key => c => {
+    const g = c.gate_at_call || {}; if (!g[key]) return null;
+    const differs = g[key] !== g.verdict, shadowBuy = entered(c) || g[key] !== "NO TRADE";
+    return {differs, shadowRight: c.bucket === "closed" ? shadowBuy === hitT(c) : null};
+  };
+  return [
+    {name:"שערים 4, 5 ו-8 כמייעצים", since:"22.10", what:"מה היה קורה אילו תוחלת, base rate ומרווח עמידות לא היו פוסלים לבד.", f: viaVerdict("shadow_verdict")},
+    {name:"שער 10 כמייעץ", since:"28.11", what:"מה היה קורה אילו פיגור הענף אחרי SPY לא היה פוסל לבד.", f: viaVerdict("shadow10_verdict")},
+    {name:"כניסה מותנית באירוע", since:"2.12", what:"כשרק שער 9 פוסל: כניסה בסגירה של יום האירוע, אם התנאי מתקיים.", f: c => {
+      if (!c.event_entry) return null; const r = c.event_entry_review;
+      if (!r) return {differs: c.bucket === "closed" ? null : false, shadowRight: null, pending: c.bucket === "closed"};
+      const ent = !!r.entered; return {differs: ent, shadowRight: ent ? r.result === "hit" : !hitT(c)}; }},
+    {name:"משטר שוק: פחד דועך ב-VIX", since:"16.12", what:"קנייה כשה-VIX עלה ל-25 ומעלה וירד מאז לפחות 20% מהשיא.", f: c => {
+      const rs = c.regime_shadow; if (!rs || !("active" in rs)) return null; const r = c.regime_review;
+      if (r) return {differs: !!r.changes_decision, shadowRight: !!r.shadow_right};
+      return {differs: c.bucket === "open" && !!rs.active && !entered(c), shadowRight: null}; }}
+  ].map(x => {
+    let tracked = 0, openDiff = 0, closedDiff = 0, shadowRight = 0, actualRight = 0, pending = 0;
+    for (const c of calls){ const r = x.f(c); if (!r) continue; tracked++; if (r.pending) pending++;
+      if (!r.differs) continue; if (c.bucket !== "closed"){ openDiff++; continue; }
+      closedDiff++; shadowRight += r.shadowRight ? 1 : 0; actualRight += isRight(c) ? 1 : 0; }
+    return {...x, tracked, openDiff, closedDiff, shadowRight, actualRight, pending};
+  });
+}
+function shadowPane(calls){
+  const ex = shadowExperiments(calls);
+  const card = e => { const p = Math.min(100, e.closedDiff / DECIDE_AT * 100), ready = e.closedDiff >= DECIDE_AT;
+    const lead = e.closedDiff ? (e.shadowRight > e.actualRight ? `<span class="t-ok">הצל מוביל</span>` : e.shadowRight < e.actualRight ? `<span class="t-bad">ההחלטה הנוכחית מובילה</span>` : `<span class="t-muted">תיקו</span>`) : "";
+    return `<div class="shx"><div class="shx-h"><b>${e.name}</b><span class="t-muted">מאז ${e.since}</span></div>
+      <p class="note">${e.what}</p>
+      <div class="sl"><span class="sl-k">${ready ? `<span class="t-acc">מוכן להחלטה</span>` : "בדרך להחלטה"}</span><span class="sl-v">${N(Math.min(e.closedDiff, 99) + "/" + DECIDE_AT)}</span>
+        <div class="sl-bar" role="img" aria-label="${e.closedDiff} מתוך ${DECIDE_AT} קריאות סגורות"><span style="width:${p}%"></span></div>
+        <span class="sl-s">קריאות סגורות שבהן הצל היה מחליט אחרת${e.openDiff ? ` · עוד ${e.openDiff} פתוחות` : ""} · ${e.tracked} במעקב</span></div>
+      ${e.closedDiff ? `<p class="shx-r">בקריאות האלה: הצל צדק ב-${N(e.shadowRight)}, ההחלטה בפועל צדקה ב-${N(e.actualRight)} · ${lead}</p>` : `<p class="shx-r t-muted">עוד לא נסגרה קריאה שבה הצל היה מחליט אחרת.</p>`}
+      ${e.pending ? `<p class="note">${e.pending} קריאות סגורות עוד ממתינות לתחקיר של הכניסה המותנית.</p>` : ""}</div>`; };
+  return pane("ניסויי צל", `<div class="shxs">${ex.map(card).join("")}</div>
+    <p class="note">ניסוי צל לא משנה שום החלטה. הוא רק רושם מה היה קורה. אחרי ${DECIDE_AT} קריאות סגורות שבהן הוא היה מחליט אחרת, משווים ואתה מחליט אם להפעיל אותו.</p>`, `${ex.length} ניסויים`);
+}
+
 /* ── performance ──
    Rebuilt 31.10 around Liad's four outcomes (OC above). The score counts only calls that were decided
    (target or stop touched); a deadline without either is shown but left out of every percentage. */
@@ -1457,6 +1597,9 @@ function vPerf(){
   if (o.dEnter + o.dAside) h += `<p class="note ocu">דדליין שעבר בלי נגיעה ביעד או בסטופ נספר כ"נכשל" כשקליבר המליץ להיכנס, וכ"הימנעות מוצלחת" כשהמליץ לא להיכנס. ${o.dEnter + o.dAside} מהקריאות נסגרו כך.</p>`;
   h += `<div class="cols even"><div class="col">${pane("ההמלצה מול מה שקרה", ocMatrix(o))}</div>
     <div class="col">${pane("לפי חודש הסגירה", ocMonthly(closed), "כמה קריאות מכל סוג")}</div></div>`;
+  h += accuracyPane(closed);
+  h += shadowPane(S.calls);
+  h += `<div class="cols even"><div class="col">${gatePane(closed)}</div><div class="col">${sectorPane(closed)}</div></div>`;
   h += historyPane(closed);
   if (S.stats){
     const s = S.stats.summary || {}, br = s.brier || {};
